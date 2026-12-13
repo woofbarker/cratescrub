@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+.DS_Store
+.env
+.env.*
+
+# Local workspace management & session logs (kept out of public GitHub repo)
+AGENTS.md
+PROJECT.md
+DESIGN.md
+TIMELINE.md
+ARCHIVE.md
+PARKING.md
+HANDOFF-*.md

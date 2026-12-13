@@ -1,0 +1,22 @@
+[project]
+name = "cratescrub"
+version = "0.1.0"
+description = "Zero-dev-account paste-to-playlist Spotify track link resolver (CLI + Streamlit UI)"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28.0",
+    "rapidfuzz>=3.10.0",
+    "streamlit>=1.41.0",
+]
+
+[project.scripts]
+cratescrub = "cratescrub.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
