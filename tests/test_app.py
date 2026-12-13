@@ -19,6 +19,7 @@ from cratescrub.app import (
     format_unmatched_reason,
     re_resolve_edited_row,
     render_badge_html,
+    render_playlist_table_html,
     render_spotify_search_link_html,
     set_all_exportable,
     swap_row_candidate,
@@ -378,8 +379,8 @@ def test_formatters_and_html_escaping() -> None:
     assert format_duration(None) == ""
     assert format_duration(-1) == ""
 
-    assert format_source_label("cache") == "SQLite cache"
-    assert format_source_label("passthrough") == "Direct Spotify URL"
+    assert format_source_label("cache") == "Saved match"
+    assert format_source_label("passthrough") == "Direct Spotify link"
     assert format_source_label(None) == "Unresolved"
 
     cand = _make_candidate(penalties=("unrequested:live",))
@@ -387,8 +388,8 @@ def test_formatters_and_html_escaping() -> None:
     assert label.startswith("#1 · Burial — Archangel")
     assert "Untrue (2007)" in label
     assert "3:58" in label
-    assert "[deezer]" in label
-    assert "unrequested:live" in label
+    assert "live version" in label
+    assert "[deezer]" not in label
 
     badge_html = render_badge_html("Review")
     assert "Review" in badge_html
@@ -401,6 +402,36 @@ def test_formatters_and_html_escaping() -> None:
     assert 'href="spotify:search:A&amp;B &quot;Test&quot; &lt;script&gt;"' in link_html
     assert "Open &lt;Spotify&gt;" in link_html
     assert "<script>" not in link_html
+
+    playlist_rows = build_initial_rows(
+        [
+            _make_resolved(confidence="High", artist="Burial", title="Archangel"),
+            _make_resolved(
+                confidence="Review",
+                artist="Daft Punk",
+                title="Around the World",
+                spotify_url="https://open.spotify.com/track/2222222222222222222222",
+            ),
+            _make_resolved(
+                confidence="Unmatched",
+                artist="Unknown <Band>",
+                title="Ghost Track",
+                candidates=(),
+                spotify_url=None,
+                resolution_source=None,
+            ),
+        ]
+    )
+    table_html = render_playlist_table_html(playlist_rows)
+    assert "<th>Title</th>" in table_html
+    assert "<th>Artist</th>" in table_html
+    assert "<th>Album</th>" in table_html
+    assert "Matched</th>" in table_html
+    assert "cs-check-high" in table_html
+    assert "✓" in table_html
+    assert "cs-check-review" in table_html
+    assert "Unknown &lt;Band&gt;" in table_html
+    assert "2 of 3 matched" in table_html
 
 
 def test_format_unmatched_reason_distinguishes_bridge_gap_from_catalog_miss() -> None:
@@ -435,8 +466,8 @@ def test_format_unmatched_reason_distinguishes_bridge_gap_from_catalog_miss() ->
         ]
     )[0]
     reason = format_unmatched_reason(bridge_gap_row)
-    assert "Catalog matched (100/100)" in reason
-    assert "ListenBrainz / MusicBrainz" in reason
+    assert "Found the song" in reason
+    assert "Spotify link" in reason
 
     # Stage 1 itself had no match
     catalog_miss_row = build_initial_rows(
@@ -449,7 +480,7 @@ def test_format_unmatched_reason_distinguishes_bridge_gap_from_catalog_miss() ->
             )
         ]
     )[0]
-    assert "No confident catalog match found" in format_unmatched_reason(catalog_miss_row)
+    assert "Couldn't find a confident match" in format_unmatched_reason(catalog_miss_row)
 
     # Resolved row returns empty string
     matched_row = build_initial_rows([_make_resolved(confidence="High")])[0]
@@ -507,9 +538,15 @@ def test_apply_manual_spotify_url_promotes_row_and_writes_sqlite_cache(tmp_path:
     )
     assert cache_get(cache_db, keys) == "https://open.spotify.com/track/5nNmj1cLH3r4aA4XDJ2bgY"
 
-    # Rejects non-Spotify URLs cleanly
+    # Rejects non-Spotify URLs and non-track Spotify links with helpful messages
     with pytest.raises(ValueError, match="valid Spotify track URL"):
         apply_manual_spotify_url(row, "https://example.com/not-spotify", cache_path=cache_db)
+    with pytest.raises(ValueError, match="album link"):
+        apply_manual_spotify_url(
+            row,
+            "https://open.spotify.com/album/0qHijxp6yiHppqTGBJ5hTC?si=abc",
+            cache_path=cache_db,
+        )
 
 
 def test_streamlit_app_renders_rows_and_filters_without_network() -> None:
@@ -520,6 +557,8 @@ def test_streamlit_app_renders_rows_and_filters_without_network() -> None:
     at.run()
     assert not at.exception
     assert [t.value for t in at.title] == ["CrateScrub"]
+    assert len(at.sidebar) == 0
+    assert any(b.label == "Generate Playlist" for b in at.button)
 
     # Seed pre-resolved rows (High with swap candidates, Review, Unmatched, Passthrough)
     seeded = build_initial_rows(
@@ -537,6 +576,20 @@ def test_streamlit_app_renders_rows_and_filters_without_network() -> None:
                 artist="Daft Punk",
                 title="Around the World",
                 confidence="Review",
+                candidates=(
+                    _make_candidate(
+                        artist="Daft Punk",
+                        title="Around the World",
+                        source_track_id="10",
+                        score=79.0,
+                    ),
+                    _make_candidate(
+                        artist="Daft Punk",
+                        title="Around the World (Live)",
+                        source_track_id="11",
+                        score=72.0,
+                    ),
+                ),
                 spotify_url="https://open.spotify.com/track/2222222222222222222222",
             ),
             _make_resolved(
@@ -551,22 +604,28 @@ def test_streamlit_app_renders_rows_and_filters_without_network() -> None:
         ]
     )
     at.session_state["rows"] = seeded
+    at.session_state["editing_tracklist"] = False
+    at.session_state["expanded_row_idx"] = 2
     at.run()
     assert not at.exception
 
-    # Verify metrics & candidate swap selectbox rendered cleanly
-    metrics = {m.label: m.value for m in at.metric}
-    assert metrics["Total"] == "3"
-    assert metrics["High"] == "1"
-    assert metrics["Review"] == "1"
-    assert metrics["Unmatched"] == "1"
-    assert metrics["Selected for ⌘V"] == "2"
+    # Unified playlist view: no metric cards, Copy CTA in footer, Edit tracklist & Needs link controls
+    assert len(at.metric) == 0
+    button_labels = [b.label for b in at.button]
+    assert "Copy 2 links" in button_labels
+    assert "Edit tracklist" in button_labels
+    assert "Needs link" in button_labels
+    assert "Review" in button_labels
+
+    # Clicking "Review" expands the Review row in-place, revealing candidate swap selectbox
+    review_btn = next(b for b in at.button if b.label == "Review")
+    review_btn.click().run()
+    assert not at.exception
     assert len(at.selectbox) == 1
 
-    # Clicking "High Only" narrows selected links to 1
-    high_only_btn = next(b for b in at.button if b.label == "High Only")
-    high_only_btn.click().run()
+    # Clicking "Edit tracklist" returns to input view with pinned Generate Playlist button
+    edit_btn = next(b for b in at.button if b.label == "Edit tracklist")
+    edit_btn.click().run()
     assert not at.exception
-    metrics_after = {m.label: m.value for m in at.metric}
-    assert metrics_after["Selected for ⌘V"] == "1"
+    assert any(b.label == "Generate Playlist" for b in at.button)
 
