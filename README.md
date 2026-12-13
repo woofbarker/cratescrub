@@ -29,6 +29,14 @@ Requires **Python 3.12+** and [`uv`](https://docs.astral.sh/uv/).
 uv sync
 ```
 
+### Web UI (Streamlit)
+
+Launch the local interactive UI for pasting tracklists, previewing 30-second audio clips, swapping top-3 candidates, editing noisy lines inline, and copying links straight to your clipboard for `⌘V` into Spotify Desktop:
+
+```bash
+uv run streamlit run src/cratescrub/app.py
+```
+
 ### CLI Usage
 
 Read a messy tracklist straight from the macOS clipboard (`pbpaste`), resolve Spotify track links, and copy the newline-separated URLs back to your clipboard (`pbcopy`) ready to `⌘V` into a Spotify Desktop playlist:

@@ -513,7 +513,7 @@ async def search_catalog_async(
         )
 
     timeout = httpx.Timeout(timeout_seconds)
-    headers = {"User-Agent": "cratescrub/0.1 (+https://github.com/cratescrub)"}
+    headers = {"User-Agent": "cratescrub/0.1 (+https://github.com/woofbarker/CrateScrub)"}
     async with httpx.AsyncClient(timeout=timeout, headers=headers, follow_redirects=True) as owned_client:
         return await asyncio.gather(
             *(_resolve_one_track(t, client=owned_client, semaphore=semaphore) for t in tracks)

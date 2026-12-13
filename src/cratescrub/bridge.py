@@ -70,7 +70,7 @@ SPOTIFY_TOKEN_URL: Final[str] = "https://accounts.spotify.com/api/token"
 SPOTIFY_SEARCH_URL: Final[str] = "https://api.spotify.com/v1/search"
 
 DEFAULT_BRIDGE_USER_AGENT: Final[str] = (
-    f"cratescrub/{__version__} (+https://github.com/cratescrub)"
+    f"cratescrub/{__version__} (+https://github.com/woofbarker/CrateScrub)"
 )
 DEFAULT_BRIDGE_TIMEOUT_SECONDS: Final[float] = 12.0
 DEFAULT_BRIDGE_CONCURRENCY: Final[int] = 4
